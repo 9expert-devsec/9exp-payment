@@ -8,9 +8,10 @@ import { useRouter } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { quotationFormSchema } from '@/lib/validation/quotation';
 import { computePricing } from '@/lib/pricing';
-import { TH_PROVINCES } from '@/lib/th-provinces';
 import { createQuotationAction, previewQuotationAction } from './actions';
 import { MobileProgress, Stepper } from '@/components/public/stepper';
+import { ThaiAddressFields } from '@/components/public/thai-address-fields';
+import { phoneInputProps } from '@/lib/phone/phone-input-props';
 import {
   Chip,
   Field,
@@ -31,6 +32,8 @@ import {
 } from './_components/course-picker';
 import { DesktopSummary, MobileSummaryBar, VAT_NOTICE } from './_components/price-summary';
 import { ReviewStep } from './_components/review-step';
+
+const ADDRESS_KEYS = ['addressLine', 'subDistrict', 'district', 'province', 'postalCode'];
 
 const EMPTY_PERSON = { firstName: '', lastName: '', email: '', phone: '' };
 const MAX_SEATS = 50;
@@ -115,6 +118,35 @@ export function QuotationForm({ courses }) {
   const coordLastName = watch('coordinator.lastName');
   const coordEmail = watch('coordinator.email');
   const coordPhone = watch('coordinator.phone');
+
+  // Address is driven by ThaiAddressFields (controlled), not register(): the
+  // postcode lookup writes several fields at once.
+  const [addrLine, addrSub, addrDistrict, addrProvince, addrPostal] = watch([
+    'invoice.addressLine',
+    'invoice.subDistrict',
+    'invoice.district',
+    'invoice.province',
+    'invoice.postalCode',
+  ]);
+  const invoiceAddress = {
+    addressLine: addrLine,
+    subDistrict: addrSub,
+    district: addrDistrict,
+    province: addrProvince,
+    postalCode: addrPostal,
+  };
+
+  function handleAddressChange(next) {
+    for (const key of ADDRESS_KEYS) {
+      if (next[key] === invoiceAddress[key]) continue;
+      setValue(`invoice.${key}`, next[key] ?? '', {
+        shouldDirty: true,
+        // Re-check only a field already showing an error, so it clears as soon
+        // as it is filled; otherwise stay quiet until submit (as onTouched does).
+        shouldValidate: Boolean(errors.invoice?.[key]),
+      });
+    }
+  }
 
   const selectedCourse = courses.find((c) => c.id === courseId) || null;
   const seats = Math.min(MAX_SEATS, Math.max(1, Math.trunc(Number(seatsRaw) || 1)));
@@ -363,11 +395,10 @@ export function QuotationForm({ courses }) {
                   <PublicInput
                     id="coordPhone"
                     type="tel"
-                    inputMode="tel"
                     autoComplete="tel"
-                    placeholder="081-234-5678"
+                    placeholder="เช่น 0812345678 หรือ 02-219-4304 ต่อ 1234"
                     invalid={errors.coordinator?.phone}
-                    {...register('coordinator.phone')}
+                    {...phoneInputProps(register('coordinator.phone'))}
                   />
                 </Field>
               </div>
@@ -638,59 +669,14 @@ export function QuotationForm({ courses }) {
                   </Field>
                 )}
 
-                <Field
-                  id="addressLine"
-                  label="ที่อยู่"
-                  required
-                  error={errors.invoice?.addressLine}
-                  className="lg:col-span-2"
-                >
-                  <PublicInput
-                    id="addressLine"
-                    autoComplete="street-address"
-                    placeholder="บ้านเลขที่ อาคาร ถนน"
-                    invalid={errors.invoice?.addressLine}
-                    {...register('invoice.addressLine')}
+                <div className="lg:col-span-2">
+                  <ThaiAddressFields
+                    idPrefix="invoice"
+                    value={invoiceAddress}
+                    onChange={handleAddressChange}
+                    errors={errors.invoice || {}}
                   />
-                </Field>
-                <Field id="subDistrict" label="แขวง / ตำบล" required error={errors.invoice?.subDistrict}>
-                  <PublicInput
-                    id="subDistrict"
-                    invalid={errors.invoice?.subDistrict}
-                    {...register('invoice.subDistrict')}
-                  />
-                </Field>
-                <Field id="district" label="เขต / อำเภอ" required error={errors.invoice?.district}>
-                  <PublicInput
-                    id="district"
-                    invalid={errors.invoice?.district}
-                    {...register('invoice.district')}
-                  />
-                </Field>
-                <Field id="province" label="จังหวัด" required error={errors.invoice?.province}>
-                  <PublicSelect
-                    id="province"
-                    invalid={errors.invoice?.province}
-                    {...register('invoice.province')}
-                  >
-                    <option value="">เลือกจังหวัด</option>
-                    {TH_PROVINCES.map((p) => (
-                      <option key={p} value={p}>
-                        {p}
-                      </option>
-                    ))}
-                  </PublicSelect>
-                </Field>
-                <Field id="postalCode" label="รหัสไปรษณีย์" required error={errors.invoice?.postalCode}>
-                  <PublicInput
-                    id="postalCode"
-                    inputMode="numeric"
-                    autoComplete="postal-code"
-                    maxLength={5}
-                    invalid={errors.invoice?.postalCode}
-                    {...register('invoice.postalCode')}
-                  />
-                </Field>
+                </div>
               </div>
             </SectionCard>
 

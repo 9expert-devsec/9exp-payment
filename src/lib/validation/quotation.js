@@ -1,4 +1,10 @@
 import { z } from 'zod';
+import {
+  THAI_PHONE_ERROR_MESSAGE,
+  formatThaiPhone,
+  isValidThaiPhone,
+  thaiPhone,
+} from '../phone/thai-phone.js';
 
 /**
  * Public quotation request form. Shared by the client form (via zodResolver) and
@@ -16,26 +22,30 @@ import { z } from 'zod';
 const required = (message) => z.string().trim().min(1, message);
 
 /**
- * Thai mobile/landline. Spaces, dashes and parentheses are stripped before
- * counting, because people type "08-1234-5678" and "081 234 5678" and both are
- * the same number. A leading +66 is normalised to a local 0.
+ * Phone rules are genesis-lab's (lib/phone/thai-phone.js): 06/08/09 → 10 digits;
+ * 01–05/07 → 9 digits plus an optional 1–5 digit extension ("ต่อ"); +66 is
+ * normalised to 0; other country codes as "+" and 8–15 digits. The transform
+ * stores the FORMATTED string ("02-219-4304 ต่อ 10155"), so the PDF and email
+ * print it as-is.
  */
-function digitsOf(value) {
-  return String(value || '')
-    .replace(/^\+66/, '0')
-    .replace(/[\s\-().]/g, '');
-}
-
-const phoneRequired = required('กรุณากรอกเบอร์โทรศัพท์').refine(
-  (v) => /^\d{9,10}$/.test(digitsOf(v)),
-  'เบอร์โทรศัพท์ไม่ถูกต้อง (9–10 หลัก)'
+const phoneRequired = thaiPhone(
+  required('กรุณากรอกเบอร์โทรศัพท์'),
+  THAI_PHONE_ERROR_MESSAGE
 );
+
+// Optional phone: blank passes and stays blank; anything typed must be valid.
+const phoneOptional = z
+  .string()
+  .trim()
+  .default('')
+  .refine((v) => v === '' || isValidThaiPhone(v), THAI_PHONE_ERROR_MESSAGE)
+  .transform((v) => (v === '' ? '' : formatThaiPhone(v) ?? v));
 
 const personSchema = z.object({
   firstName: z.string().trim().default(''),
   lastName: z.string().trim().default(''),
   email: z.string().trim().default(''),
-  phone: z.string().trim().default(''),
+  phone: phoneOptional,
 });
 
 export const quotationFormSchema = z

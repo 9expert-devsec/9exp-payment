@@ -1,5 +1,6 @@
 import { formatMoney, formatBuddhistDate } from './format.js';
 import { bahtText } from './baht-text.js';
+import { formatThaiAddress } from './address/format-thai-address.js';
 
 /**
  * Maps a persisted Quotation document to the exact shape src/lib/quotation-html.js
@@ -77,18 +78,20 @@ function fullName(person) {
  * Flatten the invoice address into the single line the template renders.
  * The template has one `ที่อยู่` row, so a multi-line address would overflow
  * the fixed-height cell rather than wrap into it.
+ *
+ * formatThaiAddress adds the right prefixes (แขวง/เขต for Bangkok,
+ * ตำบล/อำเภอ/จังหวัด elsewhere) and is idempotent: the postcode dataset stores
+ * districts WITH a prefix ("อำเภอบางเสาธง") and most sub-districts without, so
+ * a plain join would print them inconsistently.
  */
 function joinAddress(invoice) {
-  return [
-    invoice?.addressLine,
-    invoice?.subDistrict,
-    invoice?.district,
-    invoice?.province,
-    invoice?.postalCode,
-  ]
-    .map((part) => (part == null ? '' : String(part).trim()))
-    .filter(Boolean)
-    .join(' ');
+  return formatThaiAddress({
+    addressLine: invoice?.addressLine,
+    subDistrict: invoice?.subDistrict,
+    district: invoice?.district,
+    province: invoice?.province,
+    postalCode: invoice?.postalCode,
+  });
 }
 
 /**
